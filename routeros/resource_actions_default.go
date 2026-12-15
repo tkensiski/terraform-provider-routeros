@@ -44,6 +44,40 @@ func DefaultUpdate(s map[string]*schema.Schema) schema.UpdateContextFunc {
 	}
 }
 
+// DefaultUpdateWithSkipFields returns an update that sends no value for the given fields.
+// The update uses its own copy of the schema map, whose skip-field entry adds the fields.
+// The schema that every call of the resource shares stays unchanged, so a create that runs
+// at the same time as the update still sends the fields.
+func DefaultUpdateWithSkipFields(s map[string]*schema.Schema, fields ...string) schema.UpdateContextFunc {
+	updateSchema := schemaWithSkipFields(s, fields...)
+	return func(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
+		return ResourceUpdate(ctx, updateSchema, d, m)
+	}
+}
+
+// schemaWithSkipFields returns a copy of the schema map s whose skip-field entry also holds
+// the given fields. The entries of s and their values stay unchanged.
+func schemaWithSkipFields(s map[string]*schema.Schema, fields ...string) map[string]*schema.Schema {
+	copied := make(map[string]*schema.Schema, len(s)+1)
+	for name, entry := range s {
+		copied[name] = entry
+	}
+
+	skip := PropSkipFields(fields...)
+	if shared, ok := s[MetaSkipFields]; ok {
+		entry := *shared
+		if sharedFields, _ := shared.Default.(string); sharedFields != "" {
+			entry.Default = sharedFields + "," + skip.Default.(string)
+		} else {
+			entry.Default = skip.Default
+		}
+		skip = &entry
+	}
+	copied[MetaSkipFields] = skip
+
+	return copied
+}
+
 func DefaultValidateUpdate(s map[string]*schema.Schema, f DataValidateFunc) schema.UpdateContextFunc {
 	return func(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 		if f != nil {
