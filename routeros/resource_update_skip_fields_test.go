@@ -19,6 +19,7 @@ var placeBeforeResources = map[string]func() *schema.Resource{
 	"routeros_ip_firewall_mangle":      ResourceIPFirewallMangle,
 	"routeros_ip_firewall_nat":         ResourceIPFirewallNat,
 	"routeros_ip_firewall_raw":         ResourceIPFirewallRaw,
+	"routeros_ipv6_firewall_filter":    ResourceIPv6FirewallFilter,
 	"routeros_ipv6_firewall_mangle":    ResourceIPv6FirewallMangle,
 	"routeros_ipv6_firewall_nat":       ResourceIPv6FirewallNat,
 	"routeros_wifi_access_list":        ResourceWifiAccessList,
