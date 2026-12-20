@@ -384,12 +384,13 @@ func ImportStateCustomContext(s map[string]*schema.Schema) schema.StateContextFu
 		if err != nil {
 			return nil, err
 		}
+		items := configuredItems(*res)
 
-		switch len(*res) {
+		switch len(items) {
 		case 0:
 			return nil, fmt.Errorf("resource not found: %v=%v", fieldName, id)
 		case 1:
-			retId, ok := (*res)[0][Id.String()]
+			retId, ok := items[0][Id.String()]
 			if !ok {
 				return nil, fmt.Errorf("attribute %v not found in the response", Id.String())
 			}

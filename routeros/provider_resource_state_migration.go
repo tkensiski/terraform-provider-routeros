@@ -18,16 +18,17 @@ func stateMigrationNameToId(resourcePath string) schema.StateUpgradeFunc {
 			if err != nil {
 				return nil, err
 			}
+			items := configuredItems(*res)
 
 			// Resource not found.
-			if len(*res) == 0 {
+			if len(items) == 0 {
 				rawState["id"] = ""
 				ColorizedMessage(ctx, WARN, "No resource found, but the scheme has been updated.",
 					map[string]interface{}{"path": resourcePath, "id": rawState["id"]})
 				return rawState, nil
 			}
 
-			rawState["id"] = (*res)[0].GetID(Id)
+			rawState["id"] = items[0].GetID(Id)
 		}
 
 		ColorizedMessage(ctx, INFO, fmt.Sprintf("ID attribute after migration: %#v", rawState["id"]))
