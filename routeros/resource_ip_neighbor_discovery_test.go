@@ -32,6 +32,11 @@ func TestAccIpNeighborDiscoverySettingsTest_basic(t *testing.T) {
 							resource.TestCheckResourceAttr(testIpNeighborDiscoverySettings, "discover_interface_list", "none"),
 						),
 					},
+					{
+						ResourceName:  testIpNeighborDiscoverySettings,
+						ImportState:   true,
+						ImportStateId: ".",
+					},
 				},
 			})
 		})
