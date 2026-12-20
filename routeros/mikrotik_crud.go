@@ -85,6 +85,26 @@ func ReadItemsFiltered(filter []string, resourcePath string, c Client) (*[]Mikro
 	return &res, err
 }
 
+// ReadOrder returns the IDs of all items, in the order in which the router lists them.
+func ReadOrder(resourcePath string, c Client) ([]string, error) {
+	// A list with all fields takes much longer.
+	query := ".proplist=.id"
+	if c.GetTransport() == TransportAPI {
+		query = "=" + query
+	}
+
+	var items []MikrotikItem
+	if err := c.SendRequest(crudRead, &URL{Path: resourcePath, Query: []string{query}}, nil, &items); err != nil {
+		return nil, err
+	}
+
+	ids := make([]string, len(items))
+	for i, item := range items {
+		ids[i] = item.GetID(Id)
+	}
+	return ids, nil
+}
+
 func UpdateItem(id *ItemId, resourcePath string, item MikrotikItem, c Client) (MikrotikItem, error) {
 	if id.Value == "" {
 		return nil, errEmptyId
@@ -104,6 +124,15 @@ func UpdateItem(id *ItemId, resourcePath string, item MikrotikItem, c Client) (M
 	err := c.SendRequest(crudUpdate, &URL{Path: resourcePath}, item, &res)
 
 	return res, err
+}
+
+// MoveItem moves an item to the position before the item destination.
+func MoveItem(id, destination, resourcePath string, c Client) error {
+	if c.GetTransport() == TransportREST {
+		resourcePath += "/move"
+	}
+
+	return c.SendRequest(crudMove, &URL{Path: resourcePath}, MikrotikItem{"numbers": id, "destination": destination}, nil)
 }
 
 func DeleteItem(id *ItemId, resourcePath string, c Client) error {

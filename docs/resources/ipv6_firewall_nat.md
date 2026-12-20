@@ -54,7 +54,7 @@ resource "routeros_ipv6_firewall_nat" "rule" {
 - `out_interface_list` (String) Set of interfaces defined in interface list. Works the same as out-interface.
 - `packet_mark` (String) Matches packets marked via mangle facility with particular packet mark. If no-mark is set, the rule will match any unmarked packet.
 - `packet_size` (String) Matches packets of specified size or size range in bytes.
-- `place_before` (String) Before which position the rule will be inserted.  
+- `place_before` (String) Before which position the rule will be inserted. If the rule stands after this position, the plan shows it and the apply moves the rule.  
 	> Please check the effect of this option, as it does not work as you think!  
 	> Best way to use in conjunction with a data source. See [example](../data-sources/ip_firewall.md#example-usage).
 - `port` (String) Matches if any (source or destination) port matches the specified list of ports or port ranges. Applicable only if protocol is TCP or UDP

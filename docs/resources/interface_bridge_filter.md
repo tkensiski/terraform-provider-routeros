@@ -99,7 +99,7 @@ resource "routeros_move_items" "bridge_filter_rules" {
 - `packet_mark` (String) Match packets with a certain packet mark.
 - `packet_type` (String) Match packets with a certain packet mark.
 - `passthrough` (Boolean) Whether to let the packet to pass further (like action passthrough) into the filter or not (property only valid some actions).
-- `place_before` (String) Before which position the rule will be inserted.  
+- `place_before` (String) Before which position the rule will be inserted. If the rule stands after this position, the plan shows it and the apply moves the rule.  
 	> Please check the effect of this option, as it does not work as you think!  
 	> Best way to use in conjunction with a data source. See [example](../data-sources/ip_firewall.md#example-usage).
 - `src_address` (String) Source port number or range (only for TCP or UDP protocols).
