@@ -23,8 +23,15 @@ func ResourceInterfaceVlan() *schema.Resource {
 				" Available in RouterOS starting from version 7.25.",
 			DiffSuppressFunc: MacAddressEqual,
 		},
-		KeyInterface:               PropInterfaceRw,
-		KeyL2Mtu:                   PropL2MtuRo,
+		KeyInterface: PropInterfaceRw,
+		KeyL2Mtu:     PropL2MtuRo,
+		"l3_hw_offloading": {
+			Type:     schema.TypeBool,
+			Optional: true,
+			Computed: true,
+			Description: "Enables or disables L3 Hardware Offloading (L3HW) on a per-VLAN interface. " +
+				"Only applicable to devices that support L3HW offloading, and available since RouterOS 7.21.",
+		},
 		KeyLoopProtect:             PropLoopProtectRw,
 		KeyLoopProtectDisableTime:  PropLoopProtectDisableTimeRw,
 		KeyLoopProtectSendInterval: PropLoopProtectSendIntervalRw,
