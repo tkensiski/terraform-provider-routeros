@@ -12,21 +12,20 @@ func ResourceIPRoute() *schema.Resource {
 	resSchema := map[string]*schema.Schema{
 		MetaResourcePath: PropResourcePath("/ip/route"),
 		MetaId:           PropId(Id),
+		// RouterOS marks a route as a blackhole when the blackhole parameter is present, whatever its value,
+		// and returns the flag of a blackhole route with an empty value.
+		MetaSetUnsetFields: PropSetUnsetFields("blackhole"),
 
 		"active": {
 			Type:        schema.TypeBool,
 			Computed:    true,
 			Description: "A flag indicates whether the route is elected as Active and eligible to be added to the FIB.",
 		},
-		// If the parameter is present in the request, the MT automatically marks the route as a blackhole.
-		// To solve this problem, let's remove the default value and the parameter will be present in the query
-		// only when explicitly specified in the configuration.
 		"blackhole": {
-			Type:     schema.TypeBool,
-			Optional: true,
-			Description: "It's a blackhole route. If you need to cancel route marking, then simply delete the " +
-				"parameter from the configuration of the TF. The value of the parameter (true or false) has no " +
-				"effect on the MT processing logic.",
+			Type:         schema.TypeBool,
+			Optional:     true,
+			Description:  "Discard the packets that match the route. A route without `gateway` must set `blackhole`.",
+			AtLeastOneOf: []string{"gateway", "blackhole"},
 		},
 		"check_gateway": {
 			Type:         schema.TypeString,
@@ -68,9 +67,11 @@ func ResourceIPRoute() *schema.Resource {
 		},
 		"gateway": {
 			Type:     schema.TypeString,
-			Required: true,
+			Optional: true,
 			Description: "Array of IP addresses or interface names. Specifies which host or interface packets should " +
-				"be sent to (IP | interface | IP%interface | IP@table[, IP | string, [..]]).",
+				"be sent to (IP | interface | IP%interface | IP@table[, IP | string, [..]]). A route without `gateway` " +
+				"must set `blackhole`.",
+			AtLeastOneOf: []string{"gateway", "blackhole"},
 		},
 		KeyHwOffloaded: PropHwOffloadedRo,
 		"immediate_gw": {
