@@ -50,7 +50,7 @@ resource "routeros_ip_service" "enabled" {
 
 ### Required
 
-- `numbers` (String) The name of the service whose settings will be changed ( api, api-ssl, ftp, ssh, telnet, winbox, www, www-ssl ).
+- `numbers` (String) The name of the service whose settings will be changed, as RouterOS lists it in `/ip/service` (for example `ssh`, `www-ssl` or `reverse-proxy`).
 - `port` (Number) The port particular service listens on.
 
 ### Optional
