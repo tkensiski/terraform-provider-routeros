@@ -85,6 +85,7 @@ func ReadItemsFiltered(filter []string, resourcePath string, c Client) (*[]Mikro
 	return &res, err
 }
 
+// UpdateItem changes an item and returns the item as RouterOS holds it after the change.
 func UpdateItem(id *ItemId, resourcePath string, item MikrotikItem, c Client) (MikrotikItem, error) {
 	if id.Value == "" {
 		return nil, errEmptyId
@@ -94,16 +95,27 @@ func UpdateItem(id *ItemId, resourcePath string, item MikrotikItem, c Client) (M
 	}
 
 	if c.GetTransport() == TransportREST {
-		// /interface/vlan/*39
-		resourcePath += "/" + id.Value
-	} else {
-		item[".id"] = id.Value
+		// The reply of a PATCH request to /interface/vlan/*39 holds the updated item.
+		res := MikrotikItem{}
+		err := c.SendRequest(crudUpdate, &URL{Path: resourcePath + "/" + id.Value}, item, &res)
+		return res, err
 	}
 
-	res := MikrotikItem{}
-	err := c.SendRequest(crudUpdate, &URL{Path: resourcePath}, item, &res)
+	// The reply of an API set request holds no fields, so read the item back.
+	item[".id"] = id.Value
+	if err := c.SendRequest(crudUpdate, &URL{Path: resourcePath}, item, &MikrotikItem{}); err != nil {
+		return nil, err
+	}
 
-	return res, err
+	res, err := ReadItems(id, resourcePath, c)
+	if err != nil {
+		return nil, err
+	}
+	if len(*res) == 0 {
+		return nil, fmt.Errorf("%v %v: %w", resourcePath, id.Value, errorNoLongerExists)
+	}
+
+	return (*res)[0], nil
 }
 
 func DeleteItem(id *ItemId, resourcePath string, c Client) error {
