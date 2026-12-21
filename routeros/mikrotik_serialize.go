@@ -422,6 +422,9 @@ func MikrotikResourceDataToTerraform(item MikrotikItem, s map[string]*schema.Sch
 	var maps = make(map[string]map[string]interface{})
 	var nestedLists = make(map[string]map[string]interface{})
 
+	// The schema fields that the item holds.
+	var returned = make(map[string]struct{})
+
 	// Incoming map iteration.
 	for mikrotikKebabName, mikrotikValue := range item {
 		// Set the ID.
@@ -468,6 +471,7 @@ func MikrotikResourceDataToTerraform(item MikrotikItem, s map[string]*schema.Sch
 			f := strings.SplitN(terraformSnakeName, ".", 2)
 			terraformSnakeName, subFieldSnakeName = f[0], f[1]
 		}
+		returned[terraformSnakeName] = struct{}{}
 
 		if _, ok := s[terraformSnakeName]; !ok {
 			// For development.
@@ -667,6 +671,19 @@ func MikrotikResourceDataToTerraform(item MikrotikItem, s map[string]*schema.Sch
 	// Maps processing.
 	for name, m := range maps {
 		if err = d.Set(name, m); err != nil {
+			diags = append(diags, diag.FromErr(err)...)
+		}
+	}
+
+	// RouterOS leaves a set/unset field out of a row when the field is not set.
+	for name := range setUnsetFields {
+		if _, ok := returned[name]; ok {
+			continue
+		}
+		if _, ok := s[name]; !ok {
+			continue
+		}
+		if err = d.Set(name, nil); err != nil {
 			diags = append(diags, diag.FromErr(err)...)
 		}
 	}
