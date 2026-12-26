@@ -1,7 +1,11 @@
 package routeros
 
 import (
+	"maps"
+	"regexp"
+
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
 /*
@@ -17,8 +21,9 @@ import (
 // https://help.mikrotik.com/docs/display/ROS/
 func ResourceRoutingBgpInstance() *schema.Resource {
 	resSchema := map[string]*schema.Schema{
-		MetaResourcePath: PropResourcePath("/routing/bgp/instance"),
-		MetaId:           PropId(Id),
+		MetaResourcePath:   PropResourcePath("/routing/bgp/instance"),
+		MetaId:             PropId(Id),
+		MetaSetUnsetFields: PropSetUnsetFields("multipath"),
 
 		"as": {
 			Type:     schema.TypeString,
@@ -50,10 +55,14 @@ func ResourceRoutingBgpInstance() *schema.Resource {
 		},
 		KeyInactive: PropInactiveRo,
 		KeyName:     PropName("Instance name."),
+		// The number is a string, because a string keeps apart an instance without
+		// multipath and an instance with multipath=0. RouterOS installs one path for
+		// the first and no path for the second, and an integer reads as 0 for both.
 		"multipath": {
-			Type:        schema.TypeBool,
-			Optional:    true,
-			Description: "Whether to install multiple equal-cost BGP paths. Available in RouterOS starting from version 7.22.",
+			Type:         schema.TypeString,
+			Optional:     true,
+			ValidateFunc: validation.StringMatch(regexp.MustCompile(`^[1-9]\d*$`), "a number of 1 or more is expected"),
+			Description:  "Number of equal-cost BGP paths to install. Available in RouterOS starting from version 7.22.",
 		},
 		"router_id": {
 			Type:     schema.TypeString,
@@ -84,6 +93,24 @@ func ResourceRoutingBgpInstance() *schema.Resource {
 			StateContext: ImportStateCustomContext(resSchema),
 		},
 
+		SchemaVersion: 1,
+		StateUpgraders: []schema.StateUpgrader{
+			{
+				Type:    resourceRoutingBgpInstanceV0(resSchema).CoreConfigSchema().ImpliedType(),
+				Upgrade: stateMigrationBgpInstanceMultipath,
+				Version: 0,
+			},
+		},
+
 		Schema: resSchema,
 	}
+}
+
+// resourceRoutingBgpInstanceV0 is the schema of state version 0, in which
+// `multipath` is a boolean.
+func resourceRoutingBgpInstanceV0(current map[string]*schema.Schema) *schema.Resource {
+	v0 := maps.Clone(current)
+	v0["multipath"] = &schema.Schema{Type: schema.TypeBool, Optional: true}
+
+	return &schema.Resource{Schema: v0}
 }
