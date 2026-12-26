@@ -35,7 +35,7 @@ import (
 func ResourceIpService() *schema.Resource {
 	resSchema := map[string]*schema.Schema{
 		MetaResourcePath: PropResourcePath("/ip/service"),
-		MetaId:           PropId(Name),
+		MetaId:           PropId(Id),
 
 		"address": {
 			Type:        schema.TypeString,
@@ -86,10 +86,9 @@ func ResourceIpService() *schema.Resource {
 		"numbers": {
 			Type:     schema.TypeString,
 			Required: true,
-			Description: "The name of the service whose settings will be changed ( api, api-ssl, ftp, ssh, telnet, " +
-				"winbox, www, www-ssl ).",
-			ValidateDiagFunc: ValidationMultiValInSlice([]string{"api", "api-ssl", "ftp", "ssh", "telnet", "winbox",
-				"www", "www-ssl"}, false, false),
+			ForceNew: true,
+			Description: "The name of the service whose settings will be changed, as RouterOS lists it in " +
+				"`/ip/service` (for example `ssh`, `www-ssl` or `reverse-proxy`).",
 		},
 		"port": {
 			Type:         schema.TypeInt,
@@ -111,36 +110,46 @@ func ResourceIpService() *schema.Resource {
 		KeyVrf: PropVrfRw,
 	}
 
-	resCreateUpdate := func(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
-		item, metadata := TerraformResourceDataToMikrotik(resSchema, d)
-
-		d.SetId(d.Get("numbers").(string))
-
-		var resUrl string
-		if m.(Client).GetTransport() == TransportREST {
-			// https://router/rest/system/identity/set
-			// https://router/rest/caps-man/manager/set
-			resUrl = "/set"
+	// RouterOS does not return numbers. It names the same service as name, so the read sets it from name, and an
+	// import gets it.
+	read := func(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
+		diags := ResourceRead(ctx, resSchema, d, m)
+		if diags.HasError() || d.Id() == "" {
+			return diags
 		}
-
-		err := m.(Client).SendRequest(crudPost, &URL{Path: metadata.Path + resUrl}, item, nil)
-		if err != nil {
-			return diag.FromErr(err)
-		}
-
-		return ResourceRead(ctx, resSchema, d, m)
+		return append(diags, diag.FromErr(d.Set("numbers", d.Get("name")))...)
 	}
 
 	return &schema.Resource{
-		CreateContext: resCreateUpdate,
-		ReadContext:   DefaultRead(resSchema),
-		UpdateContext: resCreateUpdate,
+		// Every service exists on the router. Create finds the row of the service by name, as an import by name
+		// does, and updates that row.
+		CreateContext: func(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
+			d.SetId(d.Get("numbers").(string))
+			if _, err := ImportStateCustomContext(resSchema)(ctx, d, m); err != nil {
+				return diag.FromErr(err)
+			}
+			if diags := ResourceUpdate(ctx, resSchema, d, m); diags.HasError() {
+				return diags
+			}
+			return read(ctx, d, m)
+		},
+		ReadContext:   read,
+		UpdateContext: DefaultUpdate(resSchema),
 		DeleteContext: DefaultSystemDelete(resSchema),
 
 		Importer: &schema.ResourceImporter{
 			StateContext: ImportStateCustomContext(resSchema),
 		},
 
-		Schema: resSchema,
+		Schema:        resSchema,
+		SchemaVersion: 1,
+		StateUpgraders: []schema.StateUpgrader{
+			{
+				// Version 0 used the service name as the id.
+				Type:    (&schema.Resource{Schema: resSchema}).CoreConfigSchema().ImpliedType(),
+				Upgrade: stateMigrationNameToId(resSchema[MetaResourcePath].Default.(string)),
+				Version: 0,
+			},
+		},
 	}
 }
