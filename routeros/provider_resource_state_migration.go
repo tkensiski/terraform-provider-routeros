@@ -36,6 +36,16 @@ func stateMigrationNameToId(resourcePath string) schema.StateUpgradeFunc {
 	}
 }
 
+// stateMigrationBgpInstanceMultipath removes the boolean `multipath` of version
+// 0 state. Version 1 holds `multipath` as a number of paths, and a boolean names
+// no number. The next read sets the number that the router reports.
+func stateMigrationBgpInstanceMultipath(_ context.Context, rawState map[string]interface{}, _ interface{}) (map[string]interface{}, error) {
+	if _, ok := rawState["multipath"].(bool); ok {
+		delete(rawState, "multipath")
+	}
+	return rawState, nil
+}
+
 func stateMigrationScalarToList(keys ...string) schema.StateUpgradeFunc {
 	return func(ctx context.Context, rawState map[string]interface{}, m interface{}) (map[string]interface{}, error) {
 		for _, key := range keys {

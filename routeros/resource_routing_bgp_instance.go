@@ -1,7 +1,10 @@
 package routeros
 
 import (
+	"maps"
+
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
 /*
@@ -46,9 +49,10 @@ func ResourceRoutingBgpInstance() *schema.Resource {
 		KeyInactive: PropInactiveRo,
 		KeyName:     PropName("Instance name."),
 		"multipath": {
-			Type:        schema.TypeBool,
-			Optional:    true,
-			Description: "Whether to install multiple equal-cost BGP paths. Available in RouterOS starting from version 7.22.",
+			Type:         schema.TypeInt,
+			Optional:     true,
+			ValidateFunc: validation.IntAtLeast(1),
+			Description:  "Number of equal-cost BGP paths to install. Available in RouterOS 7.22 and later.",
 		},
 		"router_id": {
 			Type:     schema.TypeString,
@@ -79,6 +83,24 @@ func ResourceRoutingBgpInstance() *schema.Resource {
 			StateContext: ImportStateCustomContext(resSchema),
 		},
 
+		SchemaVersion: 1,
+		StateUpgraders: []schema.StateUpgrader{
+			{
+				Type:    resourceRoutingBgpInstanceV0(resSchema).CoreConfigSchema().ImpliedType(),
+				Upgrade: stateMigrationBgpInstanceMultipath,
+				Version: 0,
+			},
+		},
+
 		Schema: resSchema,
 	}
+}
+
+// resourceRoutingBgpInstanceV0 is the schema of state version 0, in which
+// `multipath` is a boolean.
+func resourceRoutingBgpInstanceV0(current map[string]*schema.Schema) *schema.Resource {
+	v0 := maps.Clone(current)
+	v0["multipath"] = &schema.Schema{Type: schema.TypeBool, Optional: true}
+
+	return &schema.Resource{Schema: v0}
 }
