@@ -35,6 +35,50 @@ func TestAccIpRouteTest_basic(t *testing.T) {
 	}
 }
 
+func TestAccIpRouteTest_blackhole(t *testing.T) {
+	for _, name := range testNames {
+		t.Run(name, func(t *testing.T) {
+			resource.Test(t, resource.TestCase{
+				PreCheck: func() {
+					testAccPreCheck(t)
+					testSetTransportEnv(t, name)
+				},
+				ProviderFactories: testAccProviderFactories,
+				CheckDestroy:      testCheckResourceDestroy("/ip/route", "routeros_ip_route"),
+				Steps: []resource.TestStep{
+					{
+						Config: providerConfig + `
+
+resource "routeros_ip_route" "test_route" {
+	dst_address = "192.0.2.0/24"
+	blackhole   = true
+}
+`,
+						Check: resource.ComposeTestCheckFunc(
+							testResourcePrimaryInstanceId(testIpRouteAddress),
+							resource.TestCheckResourceAttr(testIpRouteAddress, "dst_address", "192.0.2.0/24"),
+							resource.TestCheckResourceAttr(testIpRouteAddress, "blackhole", "true"),
+						),
+					},
+					{
+						Config: providerConfig + `
+
+resource "routeros_ip_route" "test_route" {
+	dst_address = "192.0.2.0/24"
+	gateway     = "192.168.103.1"
+}
+`,
+						Check: resource.ComposeTestCheckFunc(
+							resource.TestCheckResourceAttr(testIpRouteAddress, "blackhole", "false"),
+							resource.TestCheckResourceAttr(testIpRouteAddress, "gateway", "192.168.103.1"),
+						),
+					},
+				},
+			})
+		})
+	}
+}
+
 func testAccIpRouteConfig() string {
 	return providerConfig + `
 
