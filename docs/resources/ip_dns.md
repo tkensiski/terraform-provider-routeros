@@ -48,6 +48,5 @@ resource "routeros_ip_dns" "dns-server" {
 ## Import
 Import is supported using the following syntax:
 ```shell
-#The DNS Settings can not be imported. 
-#Terraform will ignore the current settings and will overwrite the current settings with the settings defined in Terraform.
+terraform import routeros_ip_dns.dns-server .
 ```
