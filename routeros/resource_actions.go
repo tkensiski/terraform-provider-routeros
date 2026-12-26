@@ -259,6 +259,11 @@ func ResourceRead(ctx context.Context, s map[string]*schema.Schema, d *schema.Re
 func ResourceUpdate(ctx context.Context, s map[string]*schema.Schema, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	item, metadata := TerraformResourceDataToMikrotik(s, d)
 
+	// RouterOS accepts place-before only when it adds an item, and rejects it
+	// on a set with "unknown parameter place-before". The attribute is ForceNew,
+	// so an update never changes it.
+	delete(item, SnakeToKebab(KeyPlaceBefore))
+
 	// d.Id() can be the name of a resource or its identifier.
 	// Mikrotik only operates on resource ID!
 	id, err := dynamicIdLookup(metadata.IdType, metadata.Path, m.(Client), d)
