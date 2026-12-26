@@ -366,6 +366,12 @@ func ResourceSystemCertificate() *schema.Resource {
 			Description:      "SANs (subject alternative names).",
 			DiffSuppressFunc: AlwaysPresentNotUserProvided,
 		},
+		"trust_store": {
+			Type:        schema.TypeString,
+			Optional:    true,
+			Computed:    true,
+			Description: "Built-in trust store elements to enable. Available in RouterOS starting from version 7.21.",
+		},
 		"trusted": {
 			Type:             schema.TypeBool,
 			Optional:         true,
