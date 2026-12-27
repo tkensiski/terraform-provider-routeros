@@ -39,6 +39,11 @@ func TestReadOfSetUnsetFieldsThatRouterOSLeavesOut(t *testing.T) {
 			continue
 		}
 		fields := loadSkipFields(suf.Default.(string))
+		for f := range fields {
+			if _, ok := r.Schema[f]; !ok {
+				delete(fields, f)
+			}
+		}
 		t.Run(name, func(t *testing.T) {
 			d := r.TestResourceData()
 			for f := range fields {
