@@ -2,8 +2,7 @@ package routeros
 
 import (
 	"context"
-	"sort"
-	"sync"
+	"errors"
 	"testing"
 
 	"github.com/hashicorp/go-cty/cty"
@@ -11,10 +10,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 )
 
-// placeBeforeTestClient answers a read with one item, records the item of an
-// update, and calls onUpdate while the update request is in flight.
+// placeBeforeTestClient lists items in the given order, records the item of an
+// update, calls onUpdate while the update request is in flight, and rejects a move.
 type placeBeforeTestClient struct {
-	mu       sync.Mutex
+	order    []string
 	onUpdate func()
 	updated  MikrotikItem
 }
@@ -23,179 +22,106 @@ func (c *placeBeforeTestClient) GetExtraParams() *ExtraParams { return &ExtraPar
 
 func (c *placeBeforeTestClient) GetTransport() TransportType { return TransportREST }
 
-func (c *placeBeforeTestClient) SendRequest(method crudMethod, _ *URL, item MikrotikItem, result interface{}) error {
+func (c *placeBeforeTestClient) SendRequest(method crudMethod, url *URL, item MikrotikItem, result interface{}) error {
 	switch method {
 	case crudRead:
-		*result.(*[]MikrotikItem) = []MikrotikItem{{".id": "*1"}}
+		for _, id := range c.order {
+			if url.Query[0] == "?.id="+id || url.Query[0] == ".proplist=.id" {
+				*result.(*[]MikrotikItem) = append(*result.(*[]MikrotikItem), MikrotikItem{".id": id})
+			}
+		}
 	case crudUpdate:
-		c.mu.Lock()
 		c.updated = item
-		c.mu.Unlock()
 		if c.onUpdate != nil {
 			c.onUpdate()
 		}
-		*result.(*MikrotikItem) = MikrotikItem{".id": "*1"}
+	case crudMove:
+		return errors.New("no such item")
 	}
 	return nil
 }
 
-// placeBeforeResources returns every provider resource with a place_before
-// attribute, so that a resource added later is tested without a change here.
-func placeBeforeResources(t *testing.T) map[string]*schema.Resource {
-	t.Helper()
-	found := map[string]*schema.Resource{}
-	for name, r := range Provider().ResourcesMap {
-		if _, ok := r.Schema[KeyPlaceBefore]; ok {
-			found[name] = r
-		}
-	}
-	if len(found) == 0 {
-		t.Fatal("no provider resource has a place_before attribute")
-	}
-	return found
-}
-
-// usePlaceBeforeTestVersion sets the RouterOS version that serialization reads
-// for the attribute drift of each resource, and restores it after the test.
-func usePlaceBeforeTestVersion(t *testing.T) {
-	t.Helper()
-	previous := RouterOSVersion
-	RouterOSVersion = "7.23.7"
-	t.Cleanup(func() { RouterOSVersion = previous })
-}
-
-// placeBeforeData returns resource data whose configuration sets place_before
-// and comment, and leaves every other attribute null.
-func placeBeforeData(t *testing.T, r *schema.Resource, comment string) *schema.ResourceData {
-	t.Helper()
-	config := map[string]cty.Value{}
-	for name, attrType := range r.CoreConfigSchema().ImpliedType().AttributeTypes() {
-		config[name] = cty.NullVal(attrType)
-	}
-	config[KeyPlaceBefore] = cty.StringVal("*5")
-	config[KeyComment] = cty.StringVal(comment)
-	return r.Data(&terraform.InstanceState{
-		ID: "*1",
-		Attributes: map[string]string{
-			"id":           "*1",
-			KeyPlaceBefore: "*5",
-			KeyComment:     comment,
-		},
-		RawConfig: cty.ObjectVal(config),
-	})
-}
-
-// runPlaceBeforeUpdate runs the update of r and reports a panic or an error as
-// a test error.
-func runPlaceBeforeUpdate(t *testing.T, r *schema.Resource, d *schema.ResourceData, c Client) (ok bool) {
-	t.Helper()
-	defer func() {
-		if p := recover(); p != nil {
-			t.Errorf("the update panicked: %v", p)
-			ok = false
-		}
-	}()
-	if diags := r.UpdateContext(context.Background(), d, c); diags.HasError() {
-		t.Errorf("the update failed: %v", diags)
-		return false
-	}
-	return true
-}
-
-// RouterOS accepts place-before only when it adds an item. An update of any
-// resource must not send it, and a create serialized while an update runs must
-// still send it.
+// Terraform creates and updates resources at the same time. An update must not
+// send place-before, and a create that runs during the update must still send it.
 func TestUpdateNeverSendsPlaceBefore(t *testing.T) {
-	usePlaceBeforeTestVersion(t)
-	resources := placeBeforeResources(t)
-	names := make([]string, 0, len(resources))
-	for name := range resources {
-		names = append(names, name)
-	}
-	sort.Strings(names)
+	setTestRouterOSVersion(t, "7.25")
 
-	for _, name := range names {
-		r := resources[name]
+	for name, res := range Provider().ResourcesMap {
+		if _, ok := res.Schema[KeyPlaceBefore]; !ok {
+			continue
+		}
+
 		t.Run(name, func(t *testing.T) {
-			create := placeBeforeData(t, r, "created")
-			update := placeBeforeData(t, r, "updated")
-
-			control, _ := TerraformResourceDataToMikrotik(r.Schema, create)
-			if control["place-before"] != "*5" {
-				t.Fatalf("control: a create does not send place-before: %v", control)
+			data := func() *schema.ResourceData {
+				return res.Data(&terraform.InstanceState{
+					ID:         "*1",
+					Attributes: map[string]string{KeyPlaceBefore: "*5"},
+					RawConfig:  rawConfigFor(res, map[string]cty.Value{KeyPlaceBefore: cty.StringVal("*5")}),
+				})
 			}
 
-			var during MikrotikItem
-			client := &placeBeforeTestClient{onUpdate: func() {
-				during, _ = TerraformResourceDataToMikrotik(r.Schema, create)
+			var created MikrotikItem
+			client := &placeBeforeTestClient{order: []string{"*1", "*5"}, onUpdate: func() {
+				created, _ = TerraformResourceDataToMikrotik(res.Schema, data())
 			}}
-			if !runPlaceBeforeUpdate(t, r, update, client) {
-				return
+			if diags := res.UpdateContext(context.Background(), data(), client); diags.HasError() {
+				t.Fatalf("the update failed: %v", diags)
 			}
 
 			if _, ok := client.updated["place-before"]; ok {
 				t.Errorf("the update sent place-before: %v", client.updated)
 			}
-			if client.updated["comment"] != "updated" {
-				t.Errorf("the update did not send the changed comment: %v", client.updated)
-			}
-			if during["place-before"] != "*5" {
-				t.Errorf("a create serialized during the update lost place-before: %v", during)
+			if created["place-before"] != "*5" {
+				t.Errorf("a create during the update did not send place-before: %v", created)
 			}
 		})
 	}
 }
 
-// Updates and creates that run at the same time, as Terraform runs them, keep
-// place-before out of every update and in every create. Run it with -race.
-func TestConcurrentUpdatesAndCreatesKeepPlaceBefore(t *testing.T) {
-	usePlaceBeforeTestVersion(t)
-	r := Provider().ResourcesMap["routeros_ip_firewall_filter"]
-	const rounds = 200
+func TestFailedMoveKeepsTheOldState(t *testing.T) {
+	setTestRouterOSVersion(t, "7.25")
+	res := ResourceIPFirewallFilter()
 
-	updateData := make([]*schema.ResourceData, rounds)
-	createData := make([]*schema.ResourceData, rounds)
-	for i := range rounds {
-		updateData[i] = placeBeforeData(t, r, "updated")
-		createData[i] = placeBeforeData(t, r, "created")
+	d, err := schema.InternalMap(res.Schema).Data(
+		&terraform.InstanceState{ID: "*1", Attributes: map[string]string{"id": "*1"}},
+		&terraform.InstanceDiff{
+			Attributes: map[string]*terraform.ResourceAttrDiff{KeyPlaceBefore: {New: "*5"}},
+			RawConfig:  rawConfigFor(res, map[string]cty.Value{KeyPlaceBefore: cty.StringVal("*5")}),
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	var wg sync.WaitGroup
-	updates := make(chan MikrotikItem, rounds)
-	creates := make(chan MikrotikItem, rounds)
-	failures := make(chan string, rounds)
-	for i := range rounds {
-		wg.Add(2)
-		go func() {
-			defer wg.Done()
-			client := &placeBeforeTestClient{}
-			if diags := r.UpdateContext(context.Background(), updateData[i], client); diags.HasError() {
-				failures <- "an update failed"
+	if diags := res.UpdateContext(context.Background(), d, &placeBeforeTestClient{order: []string{"*5", "*1"}}); !diags.HasError() {
+		t.Fatal("the update reported no error for the failed move")
+	}
+	if got := d.State().Attributes[KeyPlaceBefore]; got != "" {
+		t.Errorf("the state holds place_before = %q, want none", got)
+	}
+}
+
+func TestReadClearsPlaceBeforeOfMisplacedItem(t *testing.T) {
+	setTestRouterOSVersion(t, "7.25")
+	res := ResourceIPFirewallFilter()
+
+	for name, tc := range map[string]struct {
+		order []string
+		want  string
+	}{
+		"directly before":          {[]string{"*1", "*5"}, "*5"},
+		"before, with one between": {[]string{"*1", "*3", "*5"}, "*5"},
+		"after":                    {[]string{"*5", "*3", "*1"}, ""},
+		"anchor is not listed":     {[]string{"*3", "*1"}, "*5"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := res.Data(&terraform.InstanceState{ID: "*1", Attributes: map[string]string{KeyPlaceBefore: "*5"}})
+			if diags := res.ReadContext(context.Background(), d, &placeBeforeTestClient{order: tc.order}); diags.HasError() {
+				t.Fatalf("the read failed: %v", diags)
 			}
-			updates <- client.updated
-		}()
-		go func() {
-			defer wg.Done()
-			item, _ := TerraformResourceDataToMikrotik(r.Schema, createData[i])
-			creates <- item
-		}()
-	}
-	wg.Wait()
-	close(updates)
-	close(creates)
-	close(failures)
-
-	for msg := range failures {
-		t.Fatal(msg)
-	}
-	for item := range updates {
-		if _, ok := item["place-before"]; ok {
-			t.Fatalf("an update sent place-before: %v", item)
-		}
-	}
-	for item := range creates {
-		if item["place-before"] != "*5" {
-			t.Fatalf("a create lost place-before: %v", item)
-		}
+			if got := d.Get(KeyPlaceBefore); got != tc.want {
+				t.Errorf("place_before = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
@@ -252,7 +254,44 @@ func ResourceRead(ctx context.Context, s map[string]*schema.Schema, d *schema.Re
 
 	d.SetId((*res)[0].GetID(metadata.IdType))
 
-	return MikrotikResourceDataToTerraform((*res)[0], s, d)
+	diags := MikrotikResourceDataToTerraform((*res)[0], s, d)
+	if anchor, ok := d.GetOk(KeyPlaceBefore); ok {
+		if err := readPlacement(d, anchor.(string), metadata.Path, m.(Client)); err != nil {
+			return append(diags, diag.FromErr(err)...)
+		}
+	}
+
+	return diags
+}
+
+type placedItem struct {
+	client   Client
+	path, id string
+}
+
+// misplacedItems holds the items that readPlacement found in the wrong place.
+var misplacedItems sync.Map
+
+// readPlacement clears place_before in the state if the router lists the item after the item anchor, which
+// place_before names. The plan then shows place_before, and the update moves the item.
+//
+// If the anchor is misplaced itself, the update moves the anchor, and this item must follow it. Terraform reads an item
+// after the items that it refers to, so misplacedItems already holds the result for the anchor.
+func readPlacement(d *schema.ResourceData, anchor, path string, c Client) error {
+	order, err := ReadOrder(path, c)
+	if err != nil {
+		return err
+	}
+
+	_, anchorMisplaced := misplacedItems.Load(placedItem{c, path, anchor})
+	anchorPosition := slices.Index(order, anchor)
+	afterAnchor := anchorPosition >= 0 && anchorPosition < slices.Index(order, d.Id())
+	if !afterAnchor && !anchorMisplaced {
+		return nil
+	}
+
+	misplacedItems.Store(placedItem{c, path, d.Id()}, nil)
+	return d.Set(KeyPlaceBefore, "")
 }
 
 // ResourceUpdate Updating the resource in accordance with the TF Schema.
@@ -260,8 +299,7 @@ func ResourceUpdate(ctx context.Context, s map[string]*schema.Schema, d *schema.
 	item, metadata := TerraformResourceDataToMikrotik(s, d)
 
 	// RouterOS accepts place-before only when it adds an item, and rejects it
-	// on a set with "unknown parameter place-before". The attribute is ForceNew,
-	// so an update never changes it.
+	// on a set with "unknown parameter place-before".
 	delete(item, SnakeToKebab(KeyPlaceBefore))
 
 	// d.Id() can be the name of a resource or its identifier.
@@ -278,6 +316,15 @@ func ResourceUpdate(ctx context.Context, s map[string]*schema.Schema, d *schema.
 	if err != nil {
 		ColorizedDebug(ctx, fmt.Sprintf(ErrorMsgPatch, err))
 		return diag.FromErr(err)
+	}
+
+	if d.HasChange(KeyPlaceBefore) {
+		if err := MoveItem(id, d.Get(KeyPlaceBefore).(string), metadata.Path, m.(Client)); err != nil {
+			// Keep the old state, so that the next plan shows place_before again.
+			d.Partial(true)
+			ColorizedDebug(ctx, fmt.Sprintf(ErrorMsgPatch, err))
+			return diag.FromErr(err)
+		}
 	}
 
 	return MikrotikResourceDataToTerraform(res, s, d)

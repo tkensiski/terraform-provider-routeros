@@ -33,9 +33,10 @@ func TestAccIpNeighborDiscoverySettingsTest_basic(t *testing.T) {
 						),
 					},
 					{
-						ResourceName:  testIpNeighborDiscoverySettings,
-						ImportState:   true,
-						ImportStateId: ".",
+						ResourceName:      testIpNeighborDiscoverySettings,
+						ImportState:       true,
+						ImportStateId:     ".",
+						ImportStateVerify: true,
 					},
 				},
 			})

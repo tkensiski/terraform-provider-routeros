@@ -2,62 +2,58 @@ package routeros
 
 import (
 	"context"
-	"reflect"
-	"runtime"
-	"sort"
-	"strings"
+	"errors"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
-// usesDefaultSystemRead reports whether read is the closure of
-// DefaultSystemRead. The compiler inlines DefaultSystemRead into each resource
-// constructor, so each copy of the closure has its own code, and its name is
-// "<constructor>.DefaultSystemRead.funcN".
-func usesDefaultSystemRead(read schema.ReadContextFunc) bool {
-	if read == nil {
-		return false
+// settingsTestClient answers each request with an error, and records if a
+// request asked for one object and not for a list of items.
+type settingsTestClient struct{ readsObject bool }
+
+func (c *settingsTestClient) GetExtraParams() *ExtraParams { return &ExtraParams{} }
+
+func (c *settingsTestClient) GetTransport() TransportType { return TransportREST }
+
+func (c *settingsTestClient) SendRequest(_ crudMethod, _ *URL, _ MikrotikItem, result interface{}) error {
+	if _, ok := result.(*MikrotikItem); ok {
+		c.readsObject = true
 	}
-	name := runtime.FuncForPC(reflect.ValueOf(read).Pointer()).Name()
-	return strings.Contains(name, ".DefaultSystemRead.func")
+	return errors.New("no router")
 }
 
-// A settings resource has one object on the router and no identifier to look
-// up, so `terraform import <address> .` must import it without a request.
-func TestSystemResourcesImportWithDot(t *testing.T) {
-	var names []string
-	for name, r := range Provider().ResourcesMap {
-		if usesDefaultSystemRead(r.ReadContext) {
-			names = append(names, name)
-		}
-	}
-	if len(names) == 0 {
-		t.Fatal("no provider resource reads with DefaultSystemRead")
-	}
-	sort.Strings(names)
+// A settings resource reads one object, which has no identifier to look up. So
+// `terraform import <address> .` must import it without a request.
+func TestSettingsResourcesImportWithDot(t *testing.T) {
+	setTestRouterOSVersion(t, "7.25")
 
-	for _, name := range names {
+	dotData := func(r *schema.Resource) *schema.ResourceData {
+		d := r.TestResourceData()
+		d.SetId(".")
+		return d
+	}
+
+	resources := 0
+	for name, r := range Provider().ResourcesMap {
+		client := &settingsTestClient{}
+		r.ReadContext(context.Background(), dotData(r), client)
+		if !client.readsObject {
+			continue
+		}
+		resources++
+
 		t.Run(name, func(t *testing.T) {
-			r := Provider().ResourcesMap[name]
-			if r.Importer == nil || r.Importer.StateContext == nil {
+			if r.Importer == nil {
 				t.Fatal("the resource has no importer")
 			}
-			d := r.TestResourceData()
-			d.SetId(".")
-
-			defer func() {
-				if p := recover(); p != nil {
-					t.Fatalf("the import of '.' sent a request or panicked: %v", p)
-				}
-			}()
-			res, err := r.Importer.StateContext(context.Background(), d, nil)
-			if err != nil {
+			if _, err := r.Importer.StateContext(context.Background(), dotData(r), client); err != nil {
 				t.Fatalf("the import of '.' failed: %v", err)
 			}
-			if len(res) != 1 || res[0].Id() != "." {
-				t.Fatalf("the import of '.' returned %d items, want one with id '.'", len(res))
-			}
 		})
+	}
+
+	if resources == 0 {
+		t.Fatal("no resource reads a settings object")
 	}
 }

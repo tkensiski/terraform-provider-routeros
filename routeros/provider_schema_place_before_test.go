@@ -8,17 +8,17 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 )
 
-// Dropping place_before from a configuration changes nothing on the router, so it must not replace
-// the resource. Changing it still has to, since that is the only way the new position is applied.
+// Dropping place_before from a configuration changes nothing on the router. Changing it moves the item, so it must
+// not replace the resource.
 func TestPlaceBeforeDiff(t *testing.T) {
 	// The value the SDK uses in a raw config for something not known until apply.
 	const unknown = "74D93920-ED26-11E3-AC10-0800200C9A66"
 
 	cases := []struct {
-		name        string
-		old         string
-		config      map[string]interface{}
-		requiresNew bool
+		name    string
+		old     string
+		config  map[string]interface{}
+		changes bool
 	}{
 		{"removed", "*2", map[string]interface{}{}, false},
 		{"unchanged", "*2", map[string]interface{}{KeyPlaceBefore: "*2"}, false},
@@ -48,9 +48,11 @@ func TestPlaceBeforeDiff(t *testing.T) {
 					t.Fatal(err)
 				}
 
-				requiresNew := diff != nil && diff.RequiresNew()
-				if requiresNew != c.requiresNew {
-					t.Errorf("RequiresNew() = %t, want %t. Diff: %v", requiresNew, c.requiresNew, diff)
+				if changes := diff != nil && !diff.Empty(); changes != c.changes {
+					t.Errorf("the plan changes place_before: %t, want %t. Diff: %v", changes, c.changes, diff)
+				}
+				if diff != nil && diff.RequiresNew() {
+					t.Errorf("the plan replaces the resource. Diff: %v", diff)
 				}
 			})
 		}

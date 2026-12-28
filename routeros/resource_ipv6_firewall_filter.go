@@ -10,11 +10,10 @@ import (
 // ResourceIPv6FirewallFilter https://help.mikrotik.com/docs/display/ROS/Filter#Filter-Properties.1
 func ResourceIPv6FirewallFilter() *schema.Resource {
 	resSchema := map[string]*schema.Schema{
-		MetaResourcePath: PropResourcePath("/ipv6/firewall/filter"),
-		MetaId:           PropId(Id),
-		MetaSkipFields:   PropSkipFields("bytes", "packets"),
-		MetaSetUnsetFields: PropSetUnsetFields("dst_address_list", "src_address_list", "in_interface_list",
-			"out_interface_list", "in_bridge_port_list", "out_bridge_port_list", "protocol"),
+		MetaResourcePath:   PropResourcePath("/ipv6/firewall/filter"),
+		MetaId:             PropId(Id),
+		MetaSkipFields:     PropSkipFields("bytes", "packets"),
+		MetaSetUnsetFields: PropFirewallMatchers,
 
 		"action": {
 			Type:        schema.TypeString,

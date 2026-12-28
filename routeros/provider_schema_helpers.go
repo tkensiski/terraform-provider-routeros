@@ -472,12 +472,11 @@ var (
 	PropPlaceBefore = &schema.Schema{
 		Type:     schema.TypeString,
 		Optional: true,
-		ForceNew: true,
-		// Placement only happens on creation, so removing the argument has nothing to apply.
+		// Without the argument, the item can stand anywhere, so removing it has nothing to apply.
 		DiffSuppressFunc: func(_, _, new string, _ *schema.ResourceData) bool {
 			return new == ""
 		},
-		Description: `Before which position the rule will be inserted.  
+		Description: `Before which position the rule will be inserted. If the rule stands after this position, the plan shows it and the apply moves the rule.  
 	> Please check the effect of this option, as it does not work as you think!  
 	> Best way to use in conjunction with a data source. See [example](../data-sources/ip_firewall.md#example-usage).  
 `,

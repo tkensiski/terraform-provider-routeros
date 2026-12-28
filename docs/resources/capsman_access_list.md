@@ -27,7 +27,7 @@ resource "routeros_capsman_datapath" "test_rule" {
 - `interface` (String) Interface name to compare with an interface to which the client actually connects to.
 - `mac_address` (String) MAC address of the client.
 - `mac_mask` (String) MAC address mask to apply when comparing clients' addresses.
-- `place_before` (String) Before which position the rule will be inserted.  
+- `place_before` (String) Before which position the rule will be inserted. If the rule stands after this position, the plan shows it and the apply moves the rule.  
 	> Please check the effect of this option, as it does not work as you think!  
 	> Best way to use in conjunction with a data source. See [example](../data-sources/ip_firewall.md#example-usage).
 - `private_passphrase` (String) PSK passphrase for the client if some PSK authentication algorithm is used.

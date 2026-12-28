@@ -1,9 +1,10 @@
 package routeros
 
 import (
-	"maps"
+	"context"
 	"regexp"
 
+	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
@@ -85,7 +86,14 @@ func ResourceRoutingBgpInstance() *schema.Resource {
 
 	return &schema.Resource{
 		CreateContext: DefaultCreate(resSchema),
-		ReadContext:   DefaultRead(resSchema),
+		ReadContext: func(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
+			// RouterOS leaves multipath out of the reply when it is not set, and ResourceRead keeps the value of a
+			// field that is not in the reply.
+			if err := d.Set("multipath", ""); err != nil {
+				return diag.FromErr(err)
+			}
+			return ResourceRead(ctx, resSchema, d, m)
+		},
 		UpdateContext: DefaultUpdate(resSchema),
 		DeleteContext: DefaultDelete(resSchema),
 
@@ -96,21 +104,16 @@ func ResourceRoutingBgpInstance() *schema.Resource {
 		SchemaVersion: 1,
 		StateUpgraders: []schema.StateUpgrader{
 			{
-				Type:    resourceRoutingBgpInstanceV0(resSchema).CoreConfigSchema().ImpliedType(),
-				Upgrade: stateMigrationBgpInstanceMultipath,
+				// Version 0 holds multipath as a boolean, which names no number of paths. The next read sets the number.
+				Type: (&schema.Resource{Schema: resSchema}).CoreConfigSchema().ImpliedType(),
+				Upgrade: func(_ context.Context, rawState map[string]interface{}, _ interface{}) (map[string]interface{}, error) {
+					delete(rawState, "multipath")
+					return rawState, nil
+				},
 				Version: 0,
 			},
 		},
 
 		Schema: resSchema,
 	}
-}
-
-// resourceRoutingBgpInstanceV0 is the schema of state version 0, in which
-// `multipath` is a boolean.
-func resourceRoutingBgpInstanceV0(current map[string]*schema.Schema) *schema.Resource {
-	v0 := maps.Clone(current)
-	v0["multipath"] = &schema.Schema{Type: schema.TypeBool, Optional: true}
-
-	return &schema.Resource{Schema: v0}
 }

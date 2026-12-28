@@ -21,6 +21,31 @@ terraform state replace-provider terraform-routeros/routeros the-maldridge/route
 terraform init
 ```
 
+## Upgrading from release 1.100.0 or earlier
+
+**Note**: These releases could ignore `place_before` when one apply created some rules and updated others. RouterOS then added the new rules at the end of the list, and the apply reported no error. This affected these resources:
+* `routeros_interface_bridge_filter`
+* `routeros_ip_firewall_filter`, `routeros_ip_firewall_mangle`, `routeros_ip_firewall_nat` and `routeros_ip_firewall_raw`
+* `routeros_ipv6_firewall_mangle` and `routeros_ipv6_firewall_nat`
+
+After the upgrade, the plan shows `place_before` for each rule that stands after the rule that it names. The apply moves the rule and does not delete it:
+
+```
+  # routeros_ip_firewall_filter.accept_dns will be updated in-place
+  ~ resource "routeros_ip_firewall_filter" "accept_dns" {
+      + place_before = "*5"
+    }
+
+  # routeros_ipv6_firewall_mangle.mark_video will be updated in-place
+  ~ resource "routeros_ipv6_firewall_mangle" "mark_video" {
+      + place_before = "*A"
+    }
+```
+
+Read this plan before you apply it, because the order of the rules decides which traffic the router accepts. To keep the current order, remove `place_before` from the rule.
+
+If [`routeros_move_items`](docs/resources/move_items.md) also orders these rules, its `sequence` must agree with `place_before`. If they disagree, the plan is never empty.
+
 ## Upgrading from releases before 1.43
 
 **Note**: In release 1.43, the resource schemas have been changed:
