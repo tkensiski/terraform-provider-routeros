@@ -107,9 +107,9 @@ func ResourceRadius() *schema.Resource {
 			Computed: true,
 		},
 		"timeout": {
+			// The default of RouterOS is 300ms or 1s100ms, depending on the version.
 			Type:             schema.TypeString,
 			Optional:         true,
-			Default:          "300ms",
 			Description:      "A timeout, after which the request should be resent.",
 			DiffSuppressFunc: TimeEqual,
 		},

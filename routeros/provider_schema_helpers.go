@@ -754,7 +754,8 @@ var (
 			return false
 		}
 
-		if AlwaysPresentNotUserProvided(k, old, new, d) {
+		// If the field has a default, new is the default and the change to it must show.
+		if new == "" && AlwaysPresentNotUserProvided(k, old, new, d) {
 			return true
 		}
 
@@ -772,14 +773,11 @@ var (
 		}
 
 		for i, _ := range oldSet {
-			o, err := ParseDuration(oldSet[i], baseUnits)
-			if err != nil {
-				panic("[TimeEquall] parse 'old' duration error: " + err.Error())
-			}
-
-			n, err := ParseDuration(newSet[i], baseUnits)
-			if err != nil {
-				panic("[TimeEquall] parse 'new' duration error: " + err.Error())
+			o, errOld := ParseDuration(oldSet[i], baseUnits)
+			n, errNew := ParseDuration(newSet[i], baseUnits)
+			// RouterOS also has values that are not a time, such as "never" and "disabled".
+			if errOld != nil || errNew != nil {
+				return old == new
 			}
 
 			if o != n {
