@@ -366,6 +366,16 @@ func ResourceSystemCertificate() *schema.Resource {
 			Description:      "SANs (subject alternative names).",
 			DiffSuppressFunc: AlwaysPresentNotUserProvided,
 		},
+		// The list of services depends on the RouterOS version, so the schema does not check it.
+		"trust_store": {
+			Type:     schema.TypeSet,
+			Optional: true,
+			Computed: true,
+			MinItems: 1,
+			Elem:     &schema.Schema{Type: schema.TypeString},
+			Description: "Services that use the certificate as a trusted authority, for example `fetch` and `www`, or " +
+				"`all`, which is the default. Available in RouterOS starting from version 7.21.",
+		},
 		"trusted": {
 			Type:             schema.TypeBool,
 			Optional:         true,
@@ -442,6 +452,9 @@ func ResourceSystemCertificate() *schema.Resource {
 		}
 
 		params := MikrotikItem{KeyName: d.Get(KeyName).(string), "file-name": bl["cert_file_name"].(string)}
+		if trustStore := d.Get("trust_store").(*schema.Set).List(); len(trustStore) > 0 {
+			params["trust-store"] = ListToString(trustStore)
+		}
 		if passwd, ok := bl["passphrase"]; ok {
 			params["passphrase"] = passwd.(string)
 		}
@@ -589,6 +602,9 @@ func ResourceSystemCertificate() *schema.Resource {
 		ReadContext:   DefaultRead(resSchema),
 		UpdateContext: DefaultUpdate(resSchema),
 		DeleteContext: resDelete,
+		// RouterOS does not export certificates, so the default is a value here. A new certificate has it.
+		CustomizeDiff: planWithRouter(resSchema[MetaResourcePath].Default.(string), "trust_store",
+			func(*schema.ResourceDiff, Client) (interface{}, error) { return []interface{}{"all"}, nil }),
 
 		Importer: &schema.ResourceImporter{
 			StateContext: ImportStateCustomContext(resSchema),

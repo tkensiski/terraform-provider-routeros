@@ -42,6 +42,8 @@ const (
 	crudStart
 	crudStop
 	crudGenerateKey
+	// crudCommand runs the command that is the path of the URL, for example "/console/inspect".
+	crudCommand
 )
 
 type ExtraParams struct {

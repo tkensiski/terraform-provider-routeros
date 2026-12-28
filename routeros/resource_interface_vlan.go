@@ -23,8 +23,15 @@ func ResourceInterfaceVlan() *schema.Resource {
 				" Available in RouterOS starting from version 7.25.",
 			DiffSuppressFunc: MacAddressEqual,
 		},
-		KeyInterface:               PropInterfaceRw,
-		KeyL2Mtu:                   PropL2MtuRo,
+		KeyInterface: PropInterfaceRw,
+		KeyL2Mtu:     PropL2MtuRo,
+		"l3_hw_offloading": {
+			Type:     schema.TypeBool,
+			Optional: true,
+			Computed: true,
+			Description: "Enables or disables L3 hardware offloading for the VLAN interface, on by default. Only for " +
+				"devices that support it. Available in RouterOS starting from version 7.21.",
+		},
 		KeyLoopProtect:             PropLoopProtectRw,
 		KeyLoopProtectDisableTime:  PropLoopProtectDisableTimeRw,
 		KeyLoopProtectSendInterval: PropLoopProtectSendIntervalRw,
@@ -58,6 +65,8 @@ func ResourceInterfaceVlan() *schema.Resource {
 		ReadContext:   DefaultRead(resSchema),
 		UpdateContext: DefaultUpdate(resSchema),
 		DeleteContext: DefaultDelete(resSchema),
+		CustomizeDiff: planWithRouter(resSchema[MetaResourcePath].Default.(string), "l3_hw_offloading",
+			defaultOfBool(resSchema[MetaResourcePath].Default.(string), "l3_hw_offloading")),
 
 		Importer: &schema.ResourceImporter{
 			StateContext: ImportStateCustomContext(resSchema),

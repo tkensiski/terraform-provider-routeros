@@ -43,6 +43,7 @@ var (
 		crudStart:       "/start",
 		crudStop:        "/stop",
 		crudGenerateKey: "/generate-key",
+		crudCommand:     "",
 	}
 )
 

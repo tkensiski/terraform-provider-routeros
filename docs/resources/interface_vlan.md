@@ -34,6 +34,7 @@ resource "routeros_interface_vlan" "interface_vlan" {
 - `disabled` (Boolean)
 - `forced_mac_address` (String) Static MAC address to use instead of the one of the parent interface. Available in RouterOS starting from version 7.25.
 - `hw_offloaded` (Boolean)
+- `l3_hw_offloading` (Boolean) Enables or disables L3 hardware offloading for the VLAN interface, on by default. Only for devices that support it. Available in RouterOS starting from version 7.21.
 - `loop_protect` (String)
 - `loop_protect_disable_time` (String)
 - `loop_protect_send_interval` (String)

@@ -124,6 +124,7 @@ EOT
 - `sign_via_scep` (Block Set) (see [below for nested schema](#nestedblock--sign_via_scep))
 - `state` (String) State or Province Name (full name).
 - `subject_alt_name` (String) SANs (subject alternative names).
+- `trust_store` (Set of String) Services that use the certificate as a trusted authority, for example `fetch` and `www`, or `all`, which is the default. Available in RouterOS starting from version 7.21.
 - `trusted` (Boolean) If set to yes certificate is included 'in trusted certificate chain'.
 - `unit` (String) Organizational Unit Name (eg, section).
 
