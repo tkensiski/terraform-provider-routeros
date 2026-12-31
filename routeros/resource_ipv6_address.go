@@ -1,6 +1,7 @@
 package routeros
 
 import (
+	"net/netip"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
@@ -24,6 +25,44 @@ import (
   }
 ]
 */
+
+// isAddressFromPool reports whether the router made the address actual from the configured address and a pool. The
+// prefix of the pool replaces only leading zeros, so the bits from the first set bit of the configured address must be
+// the same in both. These bits hold the subnet number. The host part must always be the same.
+//
+// An address that starts with zeros has no prefix of a pool, for example because the pool does not have the subnet.
+// Then the two addresses must be equal.
+func isAddressFromPool(actual, configured string) bool {
+	a, err := netip.ParsePrefix(actual)
+	if err != nil {
+		return false
+	}
+	c, err := netip.ParsePrefix(configured)
+	if err != nil {
+		return false
+	}
+	if a.Bits() != c.Bits() {
+		return false
+	}
+
+	actualBits, configuredBits := a.Addr().As16(), c.Addr().As16()
+	if actualBits[0] == 0 && actualBits[1] == 0 {
+		return actualBits == configuredBits
+	}
+
+	bit := func(addr [16]byte, i int) byte { return addr[i/8] >> (7 - i%8) & 1 }
+
+	start := 0
+	for start < c.Bits() && bit(configuredBits, start) == 0 {
+		start++
+	}
+	for i := start; i < 128; i++ {
+		if bit(actualBits, i) != bit(configuredBits, i) {
+			return false
+		}
+	}
+	return true
+}
 
 // ResourceIPv6Address https://help.mikrotik.com/docs/display/ROS/IP+Addressing
 func ResourceIPv6Address() *schema.Resource {
@@ -82,6 +121,11 @@ func ResourceIPv6Address() *schema.Resource {
 
 				// from_pool: pool1, address: "::1/64" ===>  "::1/64" -> "fc00:3::1/64"
 				if len(old) >= len(new) && strings.HasSuffix(old, new) {
+					return true
+				}
+
+				// from_pool: pool1, address: "::f:0:0:0:1/64" ===>  "::f:0:0:0:1/64" -> "2001:db8:100:f::1/64"
+				if d.Get("from_pool").(string) != "" && isAddressFromPool(old, new) {
 					return true
 				}
 
