@@ -121,6 +121,7 @@ func ReadOrder(resourcePath string, c Client) ([]string, error) {
 	return ids, nil
 }
 
+// UpdateItem changes an item and returns it as the router has it after the change.
 func UpdateItem(id *ItemId, resourcePath string, item MikrotikItem, c Client) (MikrotikItem, error) {
 	if id.Value == "" {
 		return nil, errEmptyId
@@ -130,16 +131,26 @@ func UpdateItem(id *ItemId, resourcePath string, item MikrotikItem, c Client) (M
 	}
 
 	if c.GetTransport() == TransportREST {
+		res := MikrotikItem{}
 		// /interface/vlan/*39
-		resourcePath += "/" + id.Value
-	} else {
-		item[".id"] = id.Value
+		err := c.SendRequest(crudUpdate, &URL{Path: resourcePath + "/" + id.Value}, item, &res)
+		return res, err
 	}
 
-	res := MikrotikItem{}
-	err := c.SendRequest(crudUpdate, &URL{Path: resourcePath}, item, &res)
+	item[".id"] = id.Value
+	if err := c.SendRequest(crudUpdate, &URL{Path: resourcePath}, item, nil); err != nil {
+		return nil, err
+	}
 
-	return res, err
+	// The reply to an update over the API does not hold the item.
+	items, err := ReadItems(&ItemId{Id, id.Value}, resourcePath, c)
+	if err != nil {
+		return nil, err
+	}
+	if len(*items) == 0 {
+		return nil, errorNoLongerExists
+	}
+	return (*items)[0], nil
 }
 
 // MoveItem moves an item to the position before the item destination.
